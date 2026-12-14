@@ -1,0 +1,86 @@
+import Foundation
+
+/// Settings, read from the environment. Every secret can come from `<NAME>_FILE` instead
+/// (a Docker secret or a mounted file), so it never has to sit in a compose file.
+public struct Config: Sendable {
+  /// Paperless's base URL as the container reaches it, e.g. `http://paperless:8000`.
+  public var paperlessURL: URL
+  /// The Paperless API token of the user the server acts as.
+  public var paperlessToken: String
+  /// The bearer token MCP clients must send (`Authorization: Bearer <token>`).
+  public var mcpToken: String
+  public var bindAddress: String
+  public var port: Int
+  /// `Host` header values the server answers (`host` or `host:port`, `host:*` for any port).
+  /// Empty: any host. Requests with an `Origin` header (browsers) are always refused.
+  public var allowedHosts: [String]
+  /// Leave out every tool that writes (upload, update, create label).
+  public var readOnly: Bool
+  public var maxDownloadBytes: Int
+  public var maxUploadBytes: Int
+  /// How long `upload_document` waits for Paperless to consume a file.
+  public var uploadWait: Duration
+
+  public static let minimumTokenLength = 32
+
+  public init(
+    paperlessURL: URL, paperlessToken: String, mcpToken: String, bindAddress: String = "0.0.0.0", port: Int = 8080,
+    allowedHosts: [String] = [], readOnly: Bool = false, maxDownloadBytes: Int = 25 << 20,
+    maxUploadBytes: Int = 50 << 20, uploadWait: Duration = .seconds(120)
+  ) {
+    self.paperlessURL = paperlessURL
+    self.paperlessToken = paperlessToken
+    self.mcpToken = mcpToken
+    self.bindAddress = bindAddress
+    self.port = port
+    self.allowedHosts = allowedHosts
+    self.readOnly = readOnly
+    self.maxDownloadBytes = maxDownloadBytes
+    self.maxUploadBytes = maxUploadBytes
+    self.uploadWait = uploadWait
+  }
+
+  public struct Problem: Error, CustomStringConvertible {
+    public var description: String
+  }
+
+  public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) throws -> Config {
+    func secret(_ name: String) throws -> String? {
+      if let path = env["\(name)_FILE"], !path.isEmpty {
+        do {
+          return try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+          throw Problem(description: "can't read \(name)_FILE (\(path))")
+        }
+      }
+      return env[name].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+    func int(_ name: String, _ fallback: Int) throws -> Int {
+      guard let raw = env[name], !raw.isEmpty else { return fallback }
+      guard let value = Int(raw), value > 0 else { throw Problem(description: "\(name) must be a positive integer") }
+      return value
+    }
+    guard let raw = env["PAPERLESS_URL"], let url = URL(string: raw), let scheme = url.scheme,
+      ["http", "https"].contains(scheme), url.host() != nil
+    else { throw Problem(description: "PAPERLESS_URL must be an http(s) URL, e.g. http://paperless:8000") }
+    guard let paperlessToken = try secret("PAPERLESS_TOKEN"), !paperlessToken.isEmpty else {
+      throw Problem(description: "set PAPERLESS_TOKEN or PAPERLESS_TOKEN_FILE")
+    }
+    guard let mcpToken = try secret("MCP_TOKEN"), !mcpToken.isEmpty else {
+      throw Problem(description: "set MCP_TOKEN or MCP_TOKEN_FILE (e.g. openssl rand -hex 32)")
+    }
+    guard mcpToken.count >= minimumTokenLength else {
+      throw Problem(description: "MCP_TOKEN must be at least \(minimumTokenLength) characters")
+    }
+    let hosts = (env["MCP_ALLOWED_HOSTS"] ?? "").split(separator: ",")
+      .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    let readOnly = ["1", "true", "yes"].contains((env["MCP_READ_ONLY"] ?? "").lowercased())
+    return Config(
+      paperlessURL: url, paperlessToken: paperlessToken, mcpToken: mcpToken,
+      bindAddress: env["MCP_BIND"].flatMap { $0.isEmpty ? nil : $0 } ?? "0.0.0.0",
+      port: try int("MCP_PORT", 8080), allowedHosts: hosts, readOnly: readOnly,
+      maxDownloadBytes: try int("MCP_MAX_DOWNLOAD_MB", 25) << 20,
+      maxUploadBytes: try int("MCP_MAX_UPLOAD_MB", 50) << 20,
+      uploadWait: .seconds(try int("MCP_UPLOAD_WAIT_SECONDS", 120)))
+  }
+}

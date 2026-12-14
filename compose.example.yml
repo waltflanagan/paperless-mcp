@@ -1,0 +1,37 @@
+# Add this service to the Paperless stack (same compose project as the `paperless` service).
+# Secrets come from the environment (sops → Portainer/Komodo), never literals here.
+services:
+  paperless-mcp:
+    image: ghcr.io/waltflanagan/paperless-mcp:main
+    # Or build on the host from a checkout of this repo:
+    # build: ../paperless-mcp
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [paperless]
+    environment:
+      # In-stack address: the call never leaves the Docker network.
+      PAPERLESS_URL: http://paperless:8000
+      # API token of the dedicated `mcp` Paperless user (no delete permission; see README).
+      PAPERLESS_TOKEN: ${PAPERLESS_MCP_PAPERLESS_TOKEN:?set in sops}
+      # What MCP clients send as `Authorization: Bearer …` (openssl rand -hex 32).
+      MCP_TOKEN: ${PAPERLESS_MCP_TOKEN:?set in sops}
+      MCP_ALLOWED_HOSTS: paperless-mcp.mikesageek.com
+      # MCP_READ_ONLY: "1"          # leave out upload/update/create_label
+      # MCP_MAX_DOWNLOAD_MB: "25"
+      # MCP_MAX_UPLOAD_MB: "50"
+    networks:
+      - default
+      - ingress
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.paperless-mcp.rule=Host(`paperless-mcp.mikesageek.com`)"
+      - "traefik.http.routers.paperless-mcp.entrypoints=https"
+      - "traefik.http.routers.paperless-mcp.tls.certresolver=cloudflare"
+      - "traefik.http.services.paperless-mcp.loadbalancer.server.port=8080"
+      - "traefik.docker.network=ingress"
+
+networks:
+  ingress:
+    external: true

@@ -1,0 +1,4 @@
+# openapi.json is already pruned to the operations we use (Scripts/patch-spec.swift).
+generate: [types, client]
+accessModifier: public
+namingStrategy: idiomatic

@@ -1,0 +1,1274 @@
+{
+  "components": {
+    "schemas": {
+      "CustomField": {
+        "properties": {
+          "data_type": {
+            "type": "string"
+          },
+          "extra_data": {},
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "data_type"
+        ],
+        "type": "object"
+      },
+      "CustomFieldCreate": {
+        "properties": {
+          "data_type": {
+            "type": "string"
+          },
+          "extra_data": {},
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "data_type"
+        ],
+        "type": "object"
+      },
+      "CustomFieldValue": {
+        "properties": {
+          "field": {
+            "type": "integer"
+          },
+          "value": {}
+        },
+        "required": [
+          "field",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Document": {
+        "additionalProperties": true,
+        "properties": {
+          "added": {
+            "type": "string"
+          },
+          "archive_serial_number": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "archived_file_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "created": {
+            "type": "string"
+          },
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldValue"
+            },
+            "type": "array"
+          },
+          "document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "duplicate_documents": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateDocument"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "modified": {
+            "type": "string"
+          },
+          "original_file_name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "page_count": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "root_document": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "storage_path": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "DocumentUpdate": {
+        "properties": {
+          "archive_serial_number": {
+            "type": "integer"
+          },
+          "correspondent": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "string"
+          },
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldValue"
+            },
+            "type": "array"
+          },
+          "document_type": {
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "DocumentVersion": {
+        "properties": {
+          "added": {
+            "type": "string"
+          },
+          "checksum": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "is_root": {
+            "type": "boolean"
+          },
+          "version_label": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "DuplicateDocument": {
+        "properties": {
+          "deleted_at": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "Metadata": {
+        "additionalProperties": true,
+        "properties": {
+          "archive_checksum": {
+            "nullable": true,
+            "type": "string"
+          },
+          "archive_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "has_archive_version": {
+            "type": "boolean"
+          },
+          "media_filename": {
+            "type": "string"
+          },
+          "original_checksum": {
+            "type": "string"
+          },
+          "original_filename": {
+            "type": "string"
+          },
+          "original_mime_type": {
+            "type": "string"
+          },
+          "original_size": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "original_checksum",
+          "original_size"
+        ],
+        "type": "object"
+      },
+      "NameCreate": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "NamedObject": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PaginatedCustomFieldList": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CustomField"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedDocumentList": {
+        "additionalProperties": true,
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedNamedList": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/NamedObject"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedTaskList": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PostDocument": {
+        "properties": {
+          "archive_serial_number": {
+            "type": "integer"
+          },
+          "correspondent": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "string"
+          },
+          "custom_fields": {
+            "type": "string"
+          },
+          "document": {
+            "format": "binary",
+            "type": "string"
+          },
+          "document_type": {
+            "type": "integer"
+          },
+          "storage_path": {
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      },
+      "TagCreate": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "is_inbox_tag": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Task": {
+        "additionalProperties": true,
+        "properties": {
+          "date_created": {
+            "type": "string"
+          },
+          "date_done": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "related_document_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "result_data": {},
+          "status": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "task_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "status"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "externalDocs": {
+    "description": "Paperless-ngx API Documentation",
+    "url": "https://docs.paperless-ngx.com/api/"
+  },
+  "info": {
+    "description": "Paperless-ngx API, pruned and patched for swift-openapi-generator by Scripts/patch-spec.swift. Do not edit by hand.",
+    "title": "Paperless-ngx REST API",
+    "version": "6.0.0"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/correspondents/": {
+      "get": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "correspondents_list",
+        "parameters": [
+          {
+            "description": "A page number within the paginated result set.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of results to return per page.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedNamedList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "correspondents"
+        ]
+      },
+      "post": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "correspondents_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamedObject"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "correspondents"
+        ]
+      }
+    },
+    "/api/custom_fields/": {
+      "get": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "custom_fields_list",
+        "parameters": [
+          {
+            "description": "A page number within the paginated result set.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of results to return per page.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedCustomFieldList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "custom_fields"
+        ]
+      },
+      "post": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "custom_fields_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomField"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "custom_fields"
+        ]
+      }
+    },
+    "/api/document_types/": {
+      "get": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "document_types_list",
+        "parameters": [
+          {
+            "description": "A page number within the paginated result set.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of results to return per page.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedNamedList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "document_types"
+        ]
+      },
+      "post": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "document_types_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamedObject"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "document_types"
+        ]
+      }
+    },
+    "/api/documents/": {
+      "get": {
+        "description": "Document views including search",
+        "operationId": "documents_list",
+        "parameters": [
+          {
+            "description": "Advanced Tantivy search query string",
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Simple Tantivy-backed text search query string",
+            "in": "query",
+            "name": "text",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Simple Tantivy-backed title-only search query string",
+            "in": "query",
+            "name": "title_search",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "more_like_id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "custom_field_query",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tags__id__all",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tags__id__in",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tags__id__none",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Multiple values may be separated by commas.",
+            "explode": false,
+            "in": "query",
+            "name": "document_type__id__in",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Multiple values may be separated by commas.",
+            "explode": false,
+            "in": "query",
+            "name": "correspondent__id__in",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Multiple values may be separated by commas.",
+            "explode": false,
+            "in": "query",
+            "name": "storage_path__id__in",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "archive_serial_number",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archive_serial_number__isnull",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created__gte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "created__lte",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Multiple values may be separated by commas.",
+            "explode": false,
+            "in": "query",
+            "name": "id__in",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "is_in_inbox",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "checksum__iexact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which field to use when ordering the results.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "description": "A page number within the paginated result set.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of results to return per page.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedDocumentList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/post_document/": {
+      "post": {
+        "description": "Upload a document via the API",
+        "externalDocs": {
+          "description": "Further documentation",
+          "url": "https://docs.paperless-ngx.com/api/#file-uploads"
+        },
+        "operationId": "documents_post_document_create",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PostDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/": {
+      "get": {
+        "description": "Retrieve a single document",
+        "operationId": "documents_retrieve",
+        "parameters": [
+          {
+            "description": "A unique integer value identifying this document.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      },
+      "patch": {
+        "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
+        "operationId": "documents_partial_update",
+        "parameters": [
+          {
+            "description": "A unique integer value identifying this document.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/download/": {
+      "get": {
+        "description": "Download the document",
+        "operationId": "documents_download_retrieve",
+        "parameters": [
+          {
+            "description": "A unique integer value identifying this document.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "original",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Whether or not to use the filename on disk",
+            "in": "query",
+            "name": "follow_formatting",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/{id}/metadata/": {
+      "get": {
+        "description": "View the document metadata",
+        "operationId": "documents_metadata_retrieve",
+        "parameters": [
+          {
+            "description": "A unique integer value identifying this document.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metadata"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/storage_paths/": {
+      "get": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "storage_paths_list",
+        "parameters": [
+          {
+            "description": "A page number within the paginated result set.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of results to return per page.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedNamedList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "storage_paths"
+        ]
+      }
+    },
+    "/api/tags/": {
+      "get": {
+        "description": "Build a children map once to avoid per-parent queries in the serializer.",
+        "operationId": "tags_list",
+        "parameters": [
+          {
+            "description": "A page number within the paginated result set.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of results to return per page.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedNamedList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tags"
+        ]
+      },
+      "post": {
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "operationId": "tags_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamedObject"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tags"
+        ]
+      }
+    },
+    "/api/tasks/": {
+      "get": {
+        "operationId": "tasks_list",
+        "parameters": [
+          {
+            "description": "Filter tasks by Celery UUID",
+            "in": "query",
+            "name": "task_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A page number within the paginated result set.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of results to return per page.",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedTaskList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tasks"
+        ]
+      }
+    }
+  }
+}
