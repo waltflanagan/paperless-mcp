@@ -13,12 +13,13 @@ Tested against Paperless-ngx 3.5.1 (API version 10).
 
 | Tool | Does |
 |---|---|
-| `search_documents` | Full-text (`query`), word, title or more-like search plus filters (tags, correspondent, type, storage path, created range, ASN). Metadata only, one page. |
+| `search_documents` | Browse or search: filters by correspondent / document type / storage path (one or a list, exclusions, or "has none"), tags, created and added ranges, ASN, plus optional full-text (`query`), word, title or more-like search. Metadata only, one page. |
+| `count_documents` | Same filters, counted and grouped by one or two of document type, correspondent, storage path, tag and year: e.g. a type × correspondent table. |
 | `get_document` | Metadata, labels by name, custom fields, SHA-256 and size of original and archive. |
 | `get_document_content` | OCR text (`content`) in chunks, marked as untrusted. |
 | `download_document` | Original or archived PDF as a base64 embedded resource, verified against Paperless's SHA-256. |
 | `find_documents_by_checksum` | Document ids for a SHA-256: "is this file already in Paperless?" |
-| `list_labels` | Tags, correspondents, document types, storage paths, custom fields. |
+| `list_labels` | Tags, correspondents, document types, storage paths (with `document_count`), custom fields. |
 | `upload_document` | Upload with title, date, labels, ASN, custom fields; waits for consumption, returns the id. Refuses duplicates unless `allow_duplicate`. |
 | `update_document` | Title, date, ASN, correspondent, type, tags (set/add/remove), custom fields. |
 | `create_label` | New tag, correspondent or document type. |

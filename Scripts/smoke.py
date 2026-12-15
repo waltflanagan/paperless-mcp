@@ -94,6 +94,40 @@ check(d["document"]["title"] == "Smoke bill (renamed)" and d["document"]["tags"]
 check(len(json.loads(text(call("list_labels", kind="tag")))) >= 1, "list_labels tag")
 check(call("search_documents", tags_all=["no such tag"]).get("isError"), "unknown label → tool error")
 
+# Browse by type + correspondent: a second document with a type, a third with neither.
+call("create_label", kind="document_type", name="Invoice")
+call("create_label", kind="correspondent", name="Other Co")
+def variant(n):  # same PDF with a different trailer comment, so it isn't a duplicate
+    return base64.b64encode(pdf + f"% variant {n}\n".encode()).decode()
+r = call("upload_document", content_base64=variant(2), filename="inv.pdf", title="Invoice A",
+         correspondent="Smoke Utility Co", document_type="Invoice", created="2025-03-01")
+check(not r.get("isError"), "upload typed document: " + text(r))
+r = call("upload_document", content_base64=variant(3), filename="loose.pdf", title="Loose", created="2026-01-05")
+check(not r.get("isError"), "upload unlabelled document: " + text(r))
+loose = json.loads(text(r))["document_id"]
+
+r = json.loads(text(call("search_documents", correspondent="Smoke Utility Co", document_type="Invoice")))
+check(r["count"] == 1 and r["results"][0]["title"] == "Invoice A", "search by correspondent + type")
+r = json.loads(text(call("search_documents", correspondent=["Smoke Utility Co", "Other Co"])))
+check(r["count"] == 2, "search by a list of correspondents")
+r = json.loads(text(call("search_documents", has_correspondent=False)))
+check([d["id"] for d in r["results"]] == [loose], "search for documents with no correspondent")
+r = json.loads(text(call("search_documents", correspondent="Smoke Utility Co", not_document_type="Invoice")))
+check(r["count"] == 1, "exclude a document type")
+r = json.loads(text(call("search_documents", added_from="2000-01-01", added_to="2000-12-31")))
+check(r["count"] == 0, "added date range")
+
+r = json.loads(text(call("count_documents", group_by=["document_type", "correspondent"])))
+groups = {(g["values"]["document_type"], g["values"]["correspondent"]): g["count"] for g in r["groups"]}
+check(r["total"] == 3 and groups == {("(none)", "Smoke Utility Co"): 1, ("Invoice", "Smoke Utility Co"): 1,
+                                     ("(none)", "(none)"): 1}, "count_documents type × correspondent: " + str(groups))
+r = json.loads(text(call("count_documents", group_by=["year"], correspondent="Smoke Utility Co")))
+check({g["values"]["year"]: g["count"] for g in r["groups"]} == {"2025": 1, "2026": 1}, "count_documents by year with a filter")
+check(call("count_documents", group_by=["nope"]).get("isError"), "count_documents rejects an unknown group")
+
+labels = {l["name"]: l["document_count"] for l in json.loads(text(call("list_labels", kind="correspondent")))}
+check(labels == {"Smoke Utility Co": 2, "Other Co": 0}, "list_labels document_count: " + json.dumps(labels))
+
 # The client can't call tools that aren't there.
 status, body = post({"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "delete_document", "arguments": {"id": doc}}})
 check("error" in json.loads(body) or json.loads(body)["result"].get("isError"), "delete_document is unknown")

@@ -21,6 +21,16 @@ public struct DocumentQuery: Sendable, Hashable {
   public var documentTypes: [LabelRef] = []
   public var correspondents: [LabelRef] = []
   public var storagePaths: [LabelRef] = []
+  /// Has none of these document types / correspondents.
+  public var documentTypesNone: [LabelRef] = []
+  public var correspondentsNone: [LabelRef] = []
+  /// true: has one set; false: has none.
+  public var hasDocumentType: Bool?
+  public var hasCorrespondent: Bool?
+  public var hasStoragePath: Bool?
+  /// Added to Paperless on or after / on or before.
+  public var addedFrom: Date?
+  public var addedTo: Date?
   /// Created on or after / on or before, as `YYYY-MM-DD`.
   public var createdFrom: String?
   public var createdTo: String?
@@ -40,6 +50,9 @@ public struct DocumentQuery: Sendable, Hashable {
     fullText: String? = nil, text: String? = nil, titleSearch: String? = nil, moreLike: Int? = nil,
     tagsAll: [LabelRef] = [], tagsAny: [LabelRef] = [], tagsNone: [LabelRef] = [],
     documentTypes: [LabelRef] = [], correspondents: [LabelRef] = [], storagePaths: [LabelRef] = [],
+    documentTypesNone: [LabelRef] = [], correspondentsNone: [LabelRef] = [],
+    hasDocumentType: Bool? = nil, hasCorrespondent: Bool? = nil, hasStoragePath: Bool? = nil,
+    addedFrom: Date? = nil, addedTo: Date? = nil,
     createdFrom: String? = nil, createdTo: String? = nil, asn: Int? = nil, hasASN: Bool? = nil,
     ids: [Int] = [], inInbox: Bool? = nil, customFields: CustomFieldQuery? = nil,
     ordering: String? = nil, fields: [String]? = nil, pageSize: Int = 100
@@ -54,6 +67,13 @@ public struct DocumentQuery: Sendable, Hashable {
     self.documentTypes = documentTypes
     self.correspondents = correspondents
     self.storagePaths = storagePaths
+    self.documentTypesNone = documentTypesNone
+    self.correspondentsNone = correspondentsNone
+    self.hasDocumentType = hasDocumentType
+    self.hasCorrespondent = hasCorrespondent
+    self.hasStoragePath = hasStoragePath
+    self.addedFrom = addedFrom
+    self.addedTo = addedTo
     self.createdFrom = createdFrom
     self.createdTo = createdTo
     self.asn = asn
@@ -73,8 +93,8 @@ public struct DocumentQuery: Sendable, Hashable {
       if refs.contains(where: { if case .name = $0 { true } else { false } }) { kinds.insert(kind) }
     }
     note(tagsAll + tagsAny + tagsNone, .tag)
-    note(documentTypes, .documentType)
-    note(correspondents, .correspondent)
+    note(documentTypes + documentTypesNone, .documentType)
+    note(correspondents + correspondentsNone, .correspondent)
     note(storagePaths, .storagePath)
     if customFields != nil { kinds.insert(.customField) }  // select option labels → ids
     return kinds
@@ -101,10 +121,15 @@ public struct DocumentQuery: Sendable, Hashable {
       storagePathIdIn: try resolve(storagePaths, .storagePath),
       archiveSerialNumber: asn, archiveSerialNumberIsnull: hasASN.map { !$0 },
       createdGte: createdFrom, createdLte: createdTo, idIn: ids.isEmpty ? nil : ids, isInInbox: inInbox,
-      ordering: ordering, fields: fields, page: page, pageSize: pageSize)
+      ordering: ordering, fields: fields, page: page, pageSize: pageSize,
+      correspondentIsnull: hasCorrespondent.map { !$0 }, documentTypeIsnull: hasDocumentType.map { !$0 },
+      storagePathIsnull: hasStoragePath.map { !$0 },
+      correspondentIdNone: try resolve(correspondentsNone, .correspondent),
+      documentTypeIdNone: try resolve(documentTypesNone, .documentType),
+      addedGte: addedFrom, addedLte: addedTo)
   }
 
-  static func isDate(_ s: String) -> Bool {
+  public static func isDate(_ s: String) -> Bool {
     s.count == 10 && s.enumerated().allSatisfy { i, c in [4, 7].contains(i) ? c == "-" : c.isASCII && c.isNumber }
   }
 }

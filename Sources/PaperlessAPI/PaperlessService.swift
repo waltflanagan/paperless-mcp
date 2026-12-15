@@ -74,7 +74,13 @@ public struct Paperless: Sendable {
 
   /// Every object of a named kind (tag, correspondent, document type, storage path), as (id, name).
   public func named(_ kind: Labels.Kind) async throws -> [(id: Int, name: String)] {
-    var out: [(id: Int, name: String)] = []
+    try await namedWithCounts(kind).map { ($0.id, $0.name) }
+  }
+
+  /// Every object of a named kind with the number of documents Paperless says use it
+  /// (`document_count`; nil if Paperless leaves it out).
+  public func namedWithCounts(_ kind: Labels.Kind) async throws -> [(id: Int, name: String, documentCount: Int?)] {
+    var out: [(id: Int, name: String, documentCount: Int?)] = []
     var page = 1
     let call = "GET \(Self.path(kind))"
     while true {
@@ -104,7 +110,7 @@ public struct Paperless: Sendable {
           throw PaperlessError.invalidValue("custom fields are read with customFields()")
         }
       }
-      out += result.results.map { ($0.id, $0.name) }
+      out += result.results.map { ($0.id, $0.name, $0.documentCount) }
       guard result.next != nil, !result.results.isEmpty else { return out }
       page += 1
     }

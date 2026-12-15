@@ -8,7 +8,7 @@ import PaperlessAPI
 public enum ToolNames {
   public static let read = [
     "search_documents", "get_document", "get_document_content", "download_document",
-    "find_documents_by_checksum", "list_labels",
+    "find_documents_by_checksum", "list_labels", "count_documents",
   ]
   public static let write = ["upload_document", "update_document", "create_label"]
 }
@@ -27,6 +27,15 @@ struct LabelArg: Decodable, Sendable {
       }
       ref = .name(name)
     }
+  }
+}
+
+/// One label or a list of them.
+struct LabelsArg: Decodable, Sendable {
+  let refs: [LabelRef]
+  init(from decoder: any Decoder) throws {
+    let c = try decoder.singleValueContainer()
+    if let list = try? c.decode([LabelArg].self) { refs = list.map(\.ref) } else { refs = [try c.decode(LabelArg.self).ref] }
   }
 }
 
@@ -49,32 +58,43 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
   let readOnly: Tool.Annotations = .init(readOnlyHint: true, destructiveHint: false, openWorldHint: false)
   let labelSchema: Value = ["oneOf": [["type": "string"], ["type": "integer"]]]
   let labelList: Value = ["type": "array", "items": labelSchema]
+  let labelOrList: Value = ["oneOf": [["type": "string"], ["type": "integer"], labelList]]
+  let date: Value = ["type": "string", "description": "YYYY-MM-DD, inclusive."]
+  let filterProperties: [String: Value] = [
+    "query": ["type": "string", "description": "Paperless full-text query."],
+    "text": ["type": "string", "description": "Words matched in title and content."],
+    "title": ["type": "string", "description": "Words matched in the title only."],
+    "more_like": ["type": "integer", "description": "Documents similar to this document id."],
+    "correspondent": labelOrList, "document_type": labelOrList, "storage_path": labelOrList,
+    "not_correspondent": labelOrList, "not_document_type": labelOrList,
+    "has_correspondent": ["type": "boolean", "description": "false: documents with no correspondent."],
+    "has_document_type": ["type": "boolean", "description": "false: documents with no document type."],
+    "has_storage_path": ["type": "boolean"],
+    "tags_all": labelList, "tags_any": labelList, "tags_none": labelList,
+    "created_from": date, "created_to": date,
+    "added_from": ["type": "string", "description": "Added to Paperless on or after: YYYY-MM-DD or ISO 8601."],
+    "added_to": ["type": "string", "description": "Added on or before: YYYY-MM-DD (whole day) or ISO 8601."],
+    "asn": ["type": "integer", "description": "Archive serial number."],
+  ]
 
   _ = await server.addTool(
     Tool(
       name: "search_documents",
       description: """
-        Search Paperless documents. Returns one page of metadata (no OCR text). Give at most one of \
-        query (Paperless full-text syntax, e.g. `invoice AND created:[2025 to 2026]`), text (words in \
-        title or content), title (words in the title) and more_like (a document id). Labels are names \
-        or ids. Then use get_document_content for the text or download_document for the file.
+        Search or browse Paperless documents. Returns one page of metadata (no OCR text). All \
+        filters are optional and combine with AND, so browsing needs no search words, e.g. \
+        {"correspondent": "Consumers Energy", "document_type": "Invoice", "ordering": "-created"}. \
+        Give at most one of query (Paperless full-text syntax, e.g. `invoice AND created:[2025 to 2026]`), \
+        text, title and more_like. Labels are names or ids; a list means any of them. \
+        Use count_documents for an overview first, get_document_content for text, download_document for the file.
         """,
       inputSchema: [
         "type": "object",
-        "properties": [
-          "query": ["type": "string", "description": "Paperless full-text query."],
-          "text": ["type": "string", "description": "Words matched in title and content."],
-          "title": ["type": "string", "description": "Words matched in the title only."],
-          "more_like": ["type": "integer", "description": "Documents similar to this document id."],
-          "tags_all": labelList, "tags_any": labelList, "tags_none": labelList,
-          "correspondent": labelSchema, "document_type": labelSchema, "storage_path": labelSchema,
-          "created_from": ["type": "string", "description": "YYYY-MM-DD, inclusive."],
-          "created_to": ["type": "string", "description": "YYYY-MM-DD, inclusive."],
-          "asn": ["type": "integer", "description": "Archive serial number."],
-          "ordering": ["type": "string", "description": "e.g. -created, title, archive_serial_number."],
+        "properties": .object(filterProperties.merging([
           "page": ["type": "integer", "minimum": 1],
           "page_size": ["type": "integer", "minimum": 1, "maximum": 100],
-        ],
+          "ordering": ["type": "string", "description": "e.g. -created, title, archive_serial_number."],
+        ]) { a, _ in a }),
       ],
       annotations: readOnly),
     arguments: SearchArgs.self
@@ -143,8 +163,35 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
 
   _ = await server.addTool(
     Tool(
+      name: "count_documents",
+      description: """
+        How many documents match, grouped by one or two of document_type, correspondent, \
+        storage_path, tag and year (created), e.g. group_by ["document_type", "correspondent"] for \
+        a type × correspondent table. Takes the same filters as search_documents. Documents \
+        without a value count under "(none)"; with tag, a document counts once per tag.
+        """,
+      inputSchema: [
+        "type": "object",
+        "properties": .object(filterProperties.merging([
+          "group_by": [
+            "type": "array", "minItems": 1, "maxItems": 2,
+            "items": ["type": "string", "enum": ["document_type", "correspondent", "storage_path", "tag", "year"]],
+          ]
+        ]) { a, _ in a }),
+        "required": ["group_by"],
+      ],
+      annotations: readOnly),
+    arguments: CountArgs.self
+  ) { args, _ in try await docs.count(args) }
+
+  _ = await server.addTool(
+    Tool(
       name: "list_labels",
-      description: "Every tag, correspondent, document type, storage path or custom field (with select options), as id and name.",
+      description: """
+        Every tag, correspondent, document type or storage path with its id, name and document_count \
+        (documents this server's Paperless user can see may be fewer), or every custom field with \
+        its type and select options.
+        """,
       inputSchema: [
         "type": "object",
         "properties": [
@@ -235,6 +282,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
 
 struct IDArgs: Decodable, Sendable { let id: Int }
 
+/// The filters search_documents and count_documents share.
 struct SearchArgs: Decodable, Sendable {
   var query: String?
   var text: String?
@@ -243,15 +291,59 @@ struct SearchArgs: Decodable, Sendable {
   var tags_all: [LabelArg]?
   var tags_any: [LabelArg]?
   var tags_none: [LabelArg]?
-  var correspondent: LabelArg?
-  var document_type: LabelArg?
-  var storage_path: LabelArg?
+  var correspondent: LabelsArg?
+  var document_type: LabelsArg?
+  var storage_path: LabelsArg?
+  var not_correspondent: LabelsArg?
+  var not_document_type: LabelsArg?
+  var has_correspondent: Bool?
+  var has_document_type: Bool?
+  var has_storage_path: Bool?
   var created_from: String?
   var created_to: String?
+  var added_from: String?
+  var added_to: String?
   var asn: Int?
   var ordering: String?
   var page: Int?
   var page_size: Int?
+  var group_by: [String]?
+
+  func documentQuery(fields: [String], pageSize: Int) throws -> DocumentQuery {
+    DocumentQuery(
+      fullText: query, text: text, titleSearch: title, moreLike: more_like,
+      tagsAll: (tags_all ?? []).map(\.ref), tagsAny: (tags_any ?? []).map(\.ref),
+      tagsNone: (tags_none ?? []).map(\.ref),
+      documentTypes: document_type?.refs ?? [], correspondents: correspondent?.refs ?? [],
+      storagePaths: storage_path?.refs ?? [],
+      documentTypesNone: not_document_type?.refs ?? [], correspondentsNone: not_correspondent?.refs ?? [],
+      hasDocumentType: has_document_type, hasCorrespondent: has_correspondent, hasStoragePath: has_storage_path,
+      addedFrom: try added_from.map { try Self.instant($0, endOfDay: false) },
+      addedTo: try added_to.map { try Self.instant($0, endOfDay: true) },
+      createdFrom: created_from, createdTo: created_to, asn: asn,
+      ordering: ordering, fields: fields, pageSize: pageSize)
+  }
+
+  /// `YYYY-MM-DD` (start or end of that day, UTC) or an ISO 8601 date-time.
+  static func instant(_ s: String, endOfDay: Bool) throws -> Date {
+    if DocumentQuery.isDate(s), let day = ISO8601DateFormatter.day.date(from: s) {
+      return endOfDay ? day.addingTimeInterval(86_399.999) : day
+    }
+    let full = ISO8601DateFormatter()
+    full.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let d = full.date(from: s) ?? ISO8601DateFormatter().date(from: s) { return d }
+    throw PaperlessError.invalidValue("\"\(s)\" is not YYYY-MM-DD or an ISO 8601 date-time")
+  }
+}
+
+typealias CountArgs = SearchArgs
+
+extension ISO8601DateFormatter {
+  fileprivate static var day: ISO8601DateFormatter {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withFullDate]
+    return f
+  }
 }
 
 struct ContentArgs: Decodable, Sendable {
@@ -339,20 +431,67 @@ struct DocumentTools: Sendable {
     let labels = try await labels.get()
     let pageSize = min(max(a.page_size ?? 25, 1), 100)
     let page = max(a.page ?? 1, 1)
-    let query = DocumentQuery(
-      fullText: a.query, text: a.text, titleSearch: a.title, moreLike: a.more_like,
-      tagsAll: (a.tags_all ?? []).map(\.ref), tagsAny: (a.tags_any ?? []).map(\.ref),
-      tagsNone: (a.tags_none ?? []).map(\.ref),
-      documentTypes: a.document_type.map { [$0.ref] } ?? [],
-      correspondents: a.correspondent.map { [$0.ref] } ?? [],
-      storagePaths: a.storage_path.map { [$0.ref] } ?? [],
-      createdFrom: a.created_from, createdTo: a.created_to, asn: a.asn,
-      ordering: a.ordering, fields: Self.listFields, pageSize: pageSize)
+    let query = try a.documentQuery(fields: Self.listFields, pageSize: pageSize)
     let result = try await paperless.documentPage(query, page: page, labels: labels)
     let out = SearchResult(
       count: result.count, page: page, page_size: pageSize, has_more: result.next != nil,
       results: result.results.map { DocumentSummary($0, labels) })
     return .text(try json(out))
+  }
+
+  /// The most documents count_documents reads (100 a page).
+  static let countLimit = 20_000
+
+  func count(_ a: CountArgs) async throws -> CallTool.Result {
+    let keys = a.group_by ?? []
+    let valid = Set(["document_type", "correspondent", "storage_path", "tag", "year"])
+    guard (1...2).contains(keys.count), keys.allSatisfy(valid.contains), Set(keys).count == keys.count else {
+      return .error("group_by takes one or two of: document_type, correspondent, storage_path, tag, year")
+    }
+    let labels = try await labels.get()
+    let query = try a.documentQuery(
+      fields: ["id", "document_type", "correspondent", "storage_path", "tags", "created"], pageSize: 100)
+    var counts: [[String]: Int] = [:]
+    var total = 0
+    var page = 1
+    while true {
+      let result = try await paperless.documentPage(query, page: page, labels: labels)
+      if page == 1, result.count > Self.countLimit {
+        return .error("\(result.count) documents match; narrow the filters to \(Self.countLimit) or fewer")
+      }
+      for doc in result.results {
+        total += 1
+        var combos: [[String]] = [[]]
+        for key in keys {
+          let values = Self.values(of: doc, key, labels)
+          combos = combos.flatMap { c in values.map { c + [$0] } }
+        }
+        for c in combos { counts[c, default: 0] += 1 }
+      }
+      guard result.next != nil, !result.results.isEmpty else { break }
+      page += 1
+    }
+    let groups = counts.map { combo, n in
+      CountGroup(values: Dictionary(uniqueKeysWithValues: zip(keys, combo)), count: n)
+    }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.sortKey(keys) < $1.sortKey(keys) }
+    return .text(try json(CountResult(total: total, group_by: keys, groups: groups)))
+  }
+
+  static func values(of d: Components.Schemas.Document, _ key: String, _ labels: Labels) -> [String] {
+    func name(_ kind: Labels.Kind, _ id: Int?) -> String {
+      guard let id else { return "(none)" }
+      return labels.name(kind, id) ?? "#\(id)"
+    }
+    switch key {
+    case "document_type": return [name(.documentType, d.documentType)]
+    case "correspondent": return [name(.correspondent, d.correspondent)]
+    case "storage_path": return [name(.storagePath, d.storagePath)]
+    case "tag":
+      let tags = (d.tags ?? []).map { name(.tag, $0) }
+      return tags.isEmpty ? ["(none)"] : tags
+    default:  // year
+      return [d.created.map { String($0.prefix(4)) } ?? "(none)"]
+    }
   }
 
   func get(_ id: Int) async throws -> CallTool.Result {
@@ -409,7 +548,9 @@ struct DocumentTools: Sendable {
       return .text(try json(fields))
     default:
       guard let kind = Self.kind(a.kind) else { return .error("unknown kind \(a.kind)") }
-      let list = try await paperless.named(kind).map { NamedInfo(id: $0.id, name: $0.name) }
+      let list = try await paperless.namedWithCounts(kind).map {
+        LabelInfo(id: $0.id, name: $0.name, document_count: $0.documentCount)
+      }
       return .text(try json(list))
     }
   }
@@ -575,6 +716,24 @@ struct DownloadInfo: Encodable {
   let size: Int
   let sha256: String
   let version: String
+}
+
+struct LabelInfo: Encodable {
+  let id: Int
+  let name: String
+  let document_count: Int?
+}
+
+struct CountResult: Encodable {
+  let total: Int
+  let group_by: [String]
+  let groups: [CountGroup]
+}
+
+struct CountGroup: Encodable {
+  let values: [String: String]
+  let count: Int
+  func sortKey(_ keys: [String]) -> String { keys.map { values[$0] ?? "" }.joined(separator: "\u{1}") }
 }
 
 struct NamedInfo: Encodable {

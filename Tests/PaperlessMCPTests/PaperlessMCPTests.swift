@@ -111,3 +111,37 @@ import Testing
     #expect(untrusted("hi").hasSuffix("</document_text>"))
   }
 }
+
+@Suite struct FilterTests {
+  func args(_ json: String) throws -> SearchArgs {
+    try JSONDecoder().decode(SearchArgs.self, from: Data(json.utf8))
+  }
+
+  @Test func labelOrList() throws {
+    let a = try args(#"{"correspondent": "Consumers Energy", "document_type": ["Invoice", 4], "has_storage_path": false}"#)
+    let q = try a.documentQuery(fields: ["id"], pageSize: 10)
+    #expect(q.correspondents == [.name("Consumers Energy")])
+    #expect(q.documentTypes == [.name("Invoice"), .id(4)])
+    #expect(q.hasStoragePath == false)
+    let labels = Labels([.correspondent: [(1, "Consumers Energy")], .documentType: [(4, "Receipt"), (5, "Invoice")]])
+    let input = try q.input(page: 1, labels: labels)
+    #expect(input.correspondentIdIn == [1])
+    #expect(input.documentTypeIdIn == [5, 4])
+    #expect(input.storagePathIsnull == true)
+  }
+
+  @Test func missingLabels() throws {
+    let q = try args(#"{"has_correspondent": false, "not_document_type": "Invoice"}"#).documentQuery(fields: [], pageSize: 1)
+    let input = try q.input(page: 1, labels: Labels([.documentType: [(5, "Invoice")]]))
+    #expect(input.correspondentIsnull == true)
+    #expect(input.documentTypeIdNone == [5])
+  }
+
+  @Test func addedDates() throws {
+    let from = try SearchArgs.instant("2026-12-01", endOfDay: false)
+    let to = try SearchArgs.instant("2026-12-01", endOfDay: true)
+    #expect(to.timeIntervalSince(from) > 86_399)
+    #expect(throws: PaperlessError.self) { try SearchArgs.instant("Dec 1", endOfDay: false) }
+    _ = try SearchArgs.instant("2026-12-01T10:00:00Z", endOfDay: false)
+  }
+}
