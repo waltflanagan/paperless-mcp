@@ -7,16 +7,19 @@ import PaperlessAPI
 
 /// Serves MCP (Streamable HTTP, stateless: one JSON-RPC exchange per POST) at `/mcp`, and an
 /// unauthenticated `GET /healthz` that says only "ok". Every `/mcp` request needs the bearer
-/// token; browser requests (any `Origin` header) are refused.
+/// token or, when Cloudflare Access is configured, a valid Access JWT; browser requests (any
+/// `Origin` header) are refused.
 public final class MCPHTTPServer: Sendable {
   public let config: Config
   let transport: StatelessHTTPServerTransport
   let server: Server
-  let auth: BearerAuth
+  let auth: BearerAuth?
+  let access: AccessAuth?
 
   public init(config: Config) async throws {
     self.config = config
-    auth = BearerAuth(token: config.mcpToken)
+    auth = config.mcpToken.map(BearerAuth.init(token:))
+    access = config.access.map { AccessAuth(settings: $0) }
     var validators: [any HTTPRequestValidator] = []
     // No browser origin is ever allowed (DNS rebinding, cross-site requests from a LAN browser).
     // Host is checked only when MCP_ALLOWED_HOSTS is set.
@@ -56,6 +59,16 @@ public final class MCPHTTPServer: Sendable {
         }
       }
       .childChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
+    if let access, let settings = config.access {
+      do {
+        try await access.preload()
+        log("trusting Cloudflare Access \(settings.teamDomain), aud \(settings.audience.prefix(8))…"
+          + (settings.allowedEmails.isEmpty ? "" : ", \(settings.allowedEmails.count) allowed email(s)"))
+      } catch {
+        // Not fatal: keys are fetched again when a request needs them.
+        log("warning: \(error)")
+      }
+    }
     let channel = try await bootstrap.bind(host: config.bindAddress, port: config.port).get()
     log("listening on \(config.bindAddress):\(config.port), Paperless at \(config.paperlessURL.absoluteString)"
       + (config.readOnly ? " (read-only)" : ""))
@@ -69,15 +82,31 @@ public final class MCPHTTPServer: Sendable {
       }
       return .error(statusCode: 404, .invalidRequest("Not Found"))
     }
-    guard auth.allows(request.value(forHeader: HTTPHeaderName.authorization)) else {
+    guard await authorized(request) else {
       // Slow down guessing a little; the token's length makes guessing hopeless anyway.
       try? await Task.sleep(for: .milliseconds(300))
-      log("401 \(request.method) /mcp")
       return .init(
         statusCode: 401, headers: ["WWW-Authenticate": "Bearer", "Content-Type": "application/json"],
         body: .data(Data(#"{"error":"unauthorized"}"#.utf8)))
     }
     return await transport.handleRequest(request)
+  }
+
+  /// An Access JWT is checked first when one is sent: Access may forward the client's own
+  /// `Authorization` header (its OAuth token), which is not ours to check.
+  func authorized(_ request: MCP.HTTPRequest) async -> Bool {
+    if let access, let assertion = request.value(forHeader: AccessAuth.header) {
+      do {
+        try await access.verify(assertion)
+        return true
+      } catch {
+        log("401 \(request.method) /mcp: Access JWT \(error)")
+        return false
+      }
+    }
+    if let auth, auth.allows(request.value(forHeader: HTTPHeaderName.authorization)) { return true }
+    log("401 \(request.method) /mcp")
+    return false
   }
 }
 

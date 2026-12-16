@@ -7,8 +7,10 @@ public struct Config: Sendable {
   public var paperlessURL: URL
   /// The Paperless API token of the user the server acts as.
   public var paperlessToken: String
-  /// The bearer token MCP clients must send (`Authorization: Bearer <token>`).
-  public var mcpToken: String
+  /// The bearer token MCP clients may send (`Authorization: Bearer <token>`). Nil: no bearer access.
+  public var mcpToken: String?
+  /// Cloudflare Access in front: requests with a valid Access JWT are let in. Nil: not trusted.
+  public var access: AccessSettings?
   public var bindAddress: String
   public var port: Int
   /// `Host` header values the server answers (`host` or `host:port`, `host:*` for any port).
@@ -24,13 +26,14 @@ public struct Config: Sendable {
   public static let minimumTokenLength = 32
 
   public init(
-    paperlessURL: URL, paperlessToken: String, mcpToken: String, bindAddress: String = "0.0.0.0", port: Int = 8080,
+    paperlessURL: URL, paperlessToken: String, mcpToken: String?, access: AccessSettings? = nil, bindAddress: String = "0.0.0.0", port: Int = 8080,
     allowedHosts: [String] = [], readOnly: Bool = false, maxDownloadBytes: Int = 25 << 20,
     maxUploadBytes: Int = 50 << 20, uploadWait: Duration = .seconds(120)
   ) {
     self.paperlessURL = paperlessURL
     self.paperlessToken = paperlessToken
     self.mcpToken = mcpToken
+    self.access = access
     self.bindAddress = bindAddress
     self.port = port
     self.allowedHosts = allowedHosts
@@ -66,21 +69,43 @@ public struct Config: Sendable {
     guard let paperlessToken = try secret("PAPERLESS_TOKEN"), !paperlessToken.isEmpty else {
       throw Problem(description: "set PAPERLESS_TOKEN or PAPERLESS_TOKEN_FILE")
     }
-    guard let mcpToken = try secret("MCP_TOKEN"), !mcpToken.isEmpty else {
-      throw Problem(description: "set MCP_TOKEN or MCP_TOKEN_FILE (e.g. openssl rand -hex 32)")
-    }
-    guard mcpToken.count >= minimumTokenLength else {
+    let mcpToken = try secret("MCP_TOKEN").flatMap { $0.isEmpty ? nil : $0 }
+    if let mcpToken, mcpToken.count < minimumTokenLength {
       throw Problem(description: "MCP_TOKEN must be at least \(minimumTokenLength) characters")
+    }
+    let access = try accessSettings(env)
+    guard mcpToken != nil || access != nil else {
+      throw Problem(
+        description: "set MCP_TOKEN or MCP_TOKEN_FILE (e.g. openssl rand -hex 32), or CF_ACCESS_TEAM_DOMAIN + CF_ACCESS_AUD")
     }
     let hosts = (env["MCP_ALLOWED_HOSTS"] ?? "").split(separator: ",")
       .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     let readOnly = ["1", "true", "yes"].contains((env["MCP_READ_ONLY"] ?? "").lowercased())
     return Config(
-      paperlessURL: url, paperlessToken: paperlessToken, mcpToken: mcpToken,
+      paperlessURL: url, paperlessToken: paperlessToken, mcpToken: mcpToken, access: access,
       bindAddress: env["MCP_BIND"].flatMap { $0.isEmpty ? nil : $0 } ?? "0.0.0.0",
       port: try int("MCP_PORT", 8080), allowedHosts: hosts, readOnly: readOnly,
       maxDownloadBytes: try int("MCP_MAX_DOWNLOAD_MB", 25) << 20,
       maxUploadBytes: try int("MCP_MAX_UPLOAD_MB", 50) << 20,
       uploadWait: .seconds(try int("MCP_UPLOAD_WAIT_SECONDS", 120)))
+  }
+
+  /// `CF_ACCESS_TEAM_DOMAIN` (`myteam.cloudflareaccess.com`), `CF_ACCESS_AUD` (the app's AUD tag),
+  /// optional `CF_ACCESS_ALLOWED_EMAILS` (comma-separated).
+  static func accessSettings(_ env: [String: String]) throws -> AccessSettings? {
+    func value(_ name: String) -> String? {
+      env[name].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+    let team = value("CF_ACCESS_TEAM_DOMAIN"), aud = value("CF_ACCESS_AUD")
+    guard team != nil || aud != nil else { return nil }
+    guard var team, let aud else { throw Problem(description: "set both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD") }
+    if team.hasPrefix("https://") { team.removeFirst("https://".count) }
+    while team.hasSuffix("/") { team.removeLast() }
+    guard !team.isEmpty, !team.contains("/"), team.contains(".") else {
+      throw Problem(description: "CF_ACCESS_TEAM_DOMAIN must be a host name, e.g. myteam.cloudflareaccess.com")
+    }
+    let emails = (value("CF_ACCESS_ALLOWED_EMAILS") ?? "").split(separator: ",")
+      .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    return AccessSettings(teamDomain: team, audience: aud, allowedEmails: Set(emails))
   }
 }

@@ -17,6 +17,10 @@ services:
       PAPERLESS_TOKEN: ${PAPERLESS_MCP_PAPERLESS_TOKEN:?set in sops}
       # What MCP clients send as `Authorization: Bearer …` (openssl rand -hex 32).
       MCP_TOKEN: ${PAPERLESS_MCP_TOKEN:?set in sops}
+      # Behind Cloudflare Access instead (README): drop MCP_TOKEN and set these.
+      # CF_ACCESS_TEAM_DOMAIN: myteam.cloudflareaccess.com
+      # CF_ACCESS_AUD: <Access application AUD tag>
+      # CF_ACCESS_ALLOWED_EMAILS: me@example.com
       MCP_ALLOWED_HOSTS: paperless-mcp.mikesageek.com
       # MCP_READ_ONLY: "1"          # leave out upload/update/create_label
       # MCP_MAX_DOWNLOAD_MB: "25"

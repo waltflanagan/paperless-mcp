@@ -12,6 +12,7 @@ let package = Package(
   dependencies: [
     .package(url: "https://github.com/modelcontextprotocol/swift-sdk", exact: "1.0.0-rc.1"),
     .package(url: "https://github.com/apple/swift-nio", from: "2.65.0"),
+    .package(url: "https://github.com/apple/swift-crypto", "3.12.0"..<"5.0.0"),
     .package(url: "https://github.com/apple/swift-openapi-generator", from: "1.6.0"),
     .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.7.0"),
     .package(url: "https://github.com/apple/swift-openapi-urlsession", from: "1.0.0"),
@@ -33,12 +34,17 @@ let package = Package(
         .product(name: "NIOCore", package: "swift-nio"),
         .product(name: "NIOPosix", package: "swift-nio"),
         .product(name: "NIOHTTP1", package: "swift-nio"),
+        .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "_CryptoExtras", package: "swift-crypto"),
       ]
     ),
     .executableTarget(name: "paperless-mcp", dependencies: ["PaperlessMCP"]),
     .testTarget(
       name: "PaperlessMCPTests",
-      dependencies: ["PaperlessMCP", "PaperlessAPI", .product(name: "MCP", package: "swift-sdk")]
+      dependencies: [
+        "PaperlessMCP", "PaperlessAPI", .product(name: "MCP", package: "swift-sdk"),
+        .product(name: "_CryptoExtras", package: "swift-crypto"),
+      ]
     ),
   ]
 )
