@@ -109,5 +109,5 @@ swift build && swift test            # or: docker run --rm -v "$PWD:/src" -w /sr
 `openapi.json` is that spec minus config, workflows, saved views, history, bulk download and every
 DELETE; `swift-openapi-generator` builds the client from it at compile time. Dependencies:
 the official [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) (pinned
-`1.0.0-rc.1`), SwiftNIO, and Apple's OpenAPI runtime/generator/URLSession transport. The server
+`1.0.0-rc.1`), SwiftNIO, swift-crypto (RSA for Access JWTs), and Apple's OpenAPI runtime/generator/URLSession transport. The server
 makes no outbound connection except to `PAPERLESS_URL` and, with Access set, the team's certs URL.
