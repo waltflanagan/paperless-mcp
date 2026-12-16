@@ -38,7 +38,7 @@ import _CryptoExtras
       try await auth().verify(token)
       return nil
     } catch {
-      return error
+      return error as? AccessAuth.Failure
     }
   }
 
@@ -104,9 +104,31 @@ import _CryptoExtras
     // An unknown kid right after a fetch doesn't fetch again (no hammering the certs endpoint).
     let unknown = try token(good, kid: "k2")
     var failure: AccessAuth.Failure?
-    do { try await auth.verify(unknown) } catch { failure = error }
+    do { try await auth.verify(unknown) } catch { failure = error as? AccessAuth.Failure }
     #expect(failure == .unknownKey)
     #expect(await calls.urls.count == 1)
+  }
+
+  @Test func everyConfiguredCheckMustPass() async throws {
+    let bearer = BearerAuth(token: String(repeating: "t", count: 32))
+    let goodBearer = "Bearer " + String(repeating: "t", count: 32)
+    let jwt = try token(good)
+    func refusal(_ access: AccessAuth?, _ bearer: BearerAuth?, _ a: String?, _ h: String?) async -> String? {
+      await MCPHTTPServer.refusal(access: access, bearer: bearer, assertion: a, authorization: h)
+    }
+    #expect(await refusal(auth(), bearer, jwt, goodBearer) == nil)
+    #expect(await refusal(auth(), bearer, jwt, "Bearer wrong") == "bearer")
+    #expect(await refusal(auth(), bearer, nil, goodBearer) != nil)
+    #expect(await refusal(auth(), bearer, "x.y.z", goodBearer) != nil)
+    #expect(await refusal(auth(), nil, jwt, nil) == nil)
+    #expect(await refusal(nil, bearer, nil, goodBearer) == nil)
+    #expect(await refusal(nil, bearer, jwt, nil) == "bearer")
+    #expect(await refusal(nil, nil, nil, nil) != nil)
+  }
+
+  @Test func failuresPrintForTheLog() {
+    #expect("\(AccessAuth.Failure.audience)" == "audience")
+    #expect("\(AccessAuth.Failure.keys("x"))".contains("x"))
   }
 
   @Test func configFromEnvironment() throws {

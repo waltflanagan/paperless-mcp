@@ -92,21 +92,26 @@ public final class MCPHTTPServer: Sendable {
     return await transport.handleRequest(request)
   }
 
-  /// An Access JWT is checked first when one is sent: Access may forward the client's own
-  /// `Authorization` header (its OAuth token), which is not ours to check.
+  /// Every configured check must pass: the Access JWT when Access is set, and the bearer token
+  /// when `MCP_TOKEN` is set. Behind a Cloudflare MCP portal both are sent (the portal's service
+  /// token gets it past Access; the bearer is the server's own secret).
   func authorized(_ request: MCP.HTTPRequest) async -> Bool {
-    if let access, let assertion = request.value(forHeader: AccessAuth.header) {
-      do {
-        try await access.verify(assertion)
-        return true
-      } catch {
-        log("401 \(request.method) /mcp: Access JWT \(error)")
-        return false
-      }
+    let refusal = await Self.refusal(
+      access: access, bearer: auth, assertion: request.value(forHeader: AccessAuth.header),
+      authorization: request.value(forHeader: HTTPHeaderName.authorization))
+    if let refusal { log("401 \(request.method) /mcp: \(refusal)") }
+    return refusal == nil
+  }
+
+  /// Why a request is refused, or nil when every configured check passes.
+  static func refusal(access: AccessAuth?, bearer: BearerAuth?, assertion: String?, authorization: String?) async
+    -> String?
+  {
+    if let access {
+      do { try await access.verify(assertion) } catch { return "Access JWT \(error)" }
     }
-    if let auth, auth.allows(request.value(forHeader: HTTPHeaderName.authorization)) { return true }
-    log("401 \(request.method) /mcp")
-    return false
+    if let bearer, !bearer.allows(authorization) { return "bearer" }
+    return access == nil && bearer == nil ? "no auth configured" : nil
   }
 }
 

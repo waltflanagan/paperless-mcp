@@ -61,66 +61,60 @@ public actor AccessAuth {
     self.lastFetch = now()
   }
 
-  public enum Failure: Error, Equatable, CustomStringConvertible {
+  /// Printed as the case name (`audience`, `keys("...")`) in the log.
+  public enum Failure: Error, Equatable {
     case missing, malformed, algorithm, unknownKey, signature, issuer, audience, expired, notYetValid, email
     case keys(String)
-
-    public var description: String {
-      switch self {
-      case .keys(let why): "can't load Access keys: \(why)"
-      default: "\(self)"
-      }
-    }
   }
 
   /// The verified email (or empty when the token has none), or throws why the token is refused.
   @discardableResult
-  public func verify(_ token: String?) async throws(Failure) -> String {
-    guard let token, !token.isEmpty else { throw .missing }
+  public func verify(_ token: String?) async throws -> String {
+    guard let token, !token.isEmpty else { throw Failure.missing }
     let parts = token.split(separator: ".", omittingEmptySubsequences: false)
     guard parts.count == 3,
       let headerData = Base64URL.decode(parts[0]), let payloadData = Base64URL.decode(parts[1]),
       let signature = Base64URL.decode(parts[2]),
       let header = try? JSONDecoder().decode(Header.self, from: headerData),
       let claims = try? JSONDecoder().decode(Claims.self, from: payloadData)
-    else { throw .malformed }
-    guard header.alg == "RS256" else { throw .algorithm }
-    guard let kid = header.kid, let key = try await key(for: kid) else { throw .unknownKey }
+    else { throw Failure.malformed }
+    guard header.alg == "RS256" else { throw Failure.algorithm }
+    guard let kid = header.kid, let key = try await key(for: kid) else { throw Failure.unknownKey }
     let signed = Data("\(parts[0]).\(parts[1])".utf8)
     guard key.isValidSignature(_RSA.Signing.RSASignature(rawRepresentation: signature), for: signed,
       padding: .insecurePKCS1v1_5)
-    else { throw .signature }
-    guard claims.iss == settings.issuer else { throw .issuer }
-    guard claims.aud.contains(settings.audience) else { throw .audience }
+    else { throw Failure.signature }
+    guard claims.iss == settings.issuer else { throw Failure.issuer }
+    guard claims.aud.contains(settings.audience) else { throw Failure.audience }
     let t = now().timeIntervalSince1970
-    guard let exp = claims.exp, t < exp + Self.leeway else { throw .expired }
-    if let nbf = claims.nbf, t + Self.leeway < nbf { throw .notYetValid }
+    guard let exp = claims.exp, t < exp + Self.leeway else { throw Failure.expired }
+    if let nbf = claims.nbf, t + Self.leeway < nbf { throw Failure.notYetValid }
     let email = (claims.email ?? "").lowercased()
-    if !settings.allowedEmails.isEmpty, !settings.allowedEmails.contains(email) { throw .email }
+    if !settings.allowedEmails.isEmpty, !settings.allowedEmails.contains(email) { throw Failure.email }
     return email
   }
 
   /// Loads the key set once at start, so a wrong team domain shows up in the log right away.
-  public func preload() async throws(Failure) {
+  public func preload() async throws {
     try await refresh()
   }
 
-  private func key(for kid: String) async throws(Failure) -> _RSA.Signing.PublicKey? {
+  private func key(for kid: String) async throws -> _RSA.Signing.PublicKey? {
     if let key = keys[kid] { return key }
     if let lastFetch, now().timeIntervalSince(lastFetch) < Self.refetchInterval { return nil }
     try await refresh()
     return keys[kid]
   }
 
-  private func refresh() async throws(Failure) {
+  private func refresh() async throws {
     lastFetch = now()
     let data: Data
-    do { data = try await fetch(settings.certsURL) } catch { throw .keys("\(error)") }
+    do { data = try await fetch(settings.certsURL) } catch { throw Failure.keys("\(error)") }
     keys = try Self.parseKeySet(data)
   }
 
-  static func parseKeySet(_ data: Data) throws(Failure) -> [String: _RSA.Signing.PublicKey] {
-    guard let set = try? JSONDecoder().decode(KeySet.self, from: data) else { throw .keys("not a JWK set") }
+  static func parseKeySet(_ data: Data) throws -> [String: _RSA.Signing.PublicKey] {
+    guard let set = try? JSONDecoder().decode(KeySet.self, from: data) else { throw Failure.keys("not a JWK set") }
     var keys: [String: _RSA.Signing.PublicKey] = [:]
     for jwk in set.keys where jwk.kty == "RSA" && (jwk.alg ?? "RS256") == "RS256" {
       guard let kid = jwk.kid, let n = jwk.n.flatMap(Base64URL.decode), let e = jwk.e.flatMap(Base64URL.decode),
@@ -128,7 +122,7 @@ public actor AccessAuth {
       else { continue }
       keys[kid] = key
     }
-    guard !keys.isEmpty else { throw .keys("no RS256 keys") }
+    guard !keys.isEmpty else { throw Failure.keys("no RS256 keys") }
     return keys
   }
 
