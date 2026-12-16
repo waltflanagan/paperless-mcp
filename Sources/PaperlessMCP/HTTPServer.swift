@@ -7,16 +7,19 @@ import PaperlessAPI
 
 /// Serves MCP (Streamable HTTP, stateless: one JSON-RPC exchange per POST) at `/mcp`, and an
 /// unauthenticated `GET /healthz` that says only "ok". Every `/mcp` request needs the bearer
-/// token; browser requests (any `Origin` header) are refused.
+/// token or, when Cloudflare Access is configured, a valid Access JWT; browser requests (any
+/// `Origin` header) are refused.
 public final class MCPHTTPServer: Sendable {
   public let config: Config
   let transport: StatelessHTTPServerTransport
   let server: Server
-  let auth: BearerAuth
+  let auth: BearerAuth?
+  let access: AccessAuth?
 
   public init(config: Config) async throws {
     self.config = config
-    auth = BearerAuth(token: config.mcpToken)
+    auth = config.mcpToken.map(BearerAuth.init(token:))
+    access = config.access.map { AccessAuth(settings: $0) }
     var validators: [any HTTPRequestValidator] = []
     // No browser origin is ever allowed (DNS rebinding, cross-site requests from a LAN browser).
     // Host is checked only when MCP_ALLOWED_HOSTS is set.
@@ -56,6 +59,16 @@ public final class MCPHTTPServer: Sendable {
         }
       }
       .childChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
+    if let access, let settings = config.access {
+      do {
+        try await access.preload()
+        log("trusting Cloudflare Access \(settings.teamDomain), aud \(settings.audience.prefix(8))…"
+          + (settings.allowedEmails.isEmpty ? "" : ", \(settings.allowedEmails.count) allowed email(s)"))
+      } catch {
+        // Not fatal: keys are fetched again when a request needs them.
+        log("warning: \(error)")
+      }
+    }
     let channel = try await bootstrap.bind(host: config.bindAddress, port: config.port).get()
     log("listening on \(config.bindAddress):\(config.port), Paperless at \(config.paperlessURL.absoluteString)"
       + (config.readOnly ? " (read-only)" : ""))
@@ -69,15 +82,36 @@ public final class MCPHTTPServer: Sendable {
       }
       return .error(statusCode: 404, .invalidRequest("Not Found"))
     }
-    guard auth.allows(request.value(forHeader: HTTPHeaderName.authorization)) else {
+    guard await authorized(request) else {
       // Slow down guessing a little; the token's length makes guessing hopeless anyway.
       try? await Task.sleep(for: .milliseconds(300))
-      log("401 \(request.method) /mcp")
       return .init(
         statusCode: 401, headers: ["WWW-Authenticate": "Bearer", "Content-Type": "application/json"],
         body: .data(Data(#"{"error":"unauthorized"}"#.utf8)))
     }
     return await transport.handleRequest(request)
+  }
+
+  /// Every configured check must pass: the Access JWT when Access is set, and the bearer token
+  /// when `MCP_TOKEN` is set. Behind a Cloudflare MCP portal both are sent (the portal's service
+  /// token gets it past Access; the bearer is the server's own secret).
+  func authorized(_ request: MCP.HTTPRequest) async -> Bool {
+    let refusal = await Self.refusal(
+      access: access, bearer: auth, assertion: request.value(forHeader: AccessAuth.header),
+      authorization: request.value(forHeader: HTTPHeaderName.authorization))
+    if let refusal { log("401 \(request.method) /mcp: \(refusal)") }
+    return refusal == nil
+  }
+
+  /// Why a request is refused, or nil when every configured check passes.
+  static func refusal(access: AccessAuth?, bearer: BearerAuth?, assertion: String?, authorization: String?) async
+    -> String?
+  {
+    if let access {
+      do { try await access.verify(assertion) } catch { return "Access JWT \(error)" }
+    }
+    if let bearer, !bearer.allows(authorization) { return "bearer" }
+    return access == nil && bearer == nil ? "no auth configured" : nil
   }
 }
 
