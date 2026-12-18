@@ -11,6 +11,8 @@ public enum ToolNames {
     "find_documents_by_checksum", "list_labels", "count_documents",
   ]
   public static let write = ["upload_document", "update_document", "create_label"]
+  /// Left out when results are redacted.
+  public static let unredactable = ["download_document"]
 }
 
 /// A label given by name (`"Taxes"`) or id (`4`).
@@ -54,6 +56,12 @@ func untrusted(_ text: String) -> String {
 public func registerTools(on server: Server, paperless: Paperless, config: Config) async {
   let labels = LabelCache(paperless: paperless)
   let docs = DocumentTools(paperless: paperless, labels: labels, config: config)
+  // With redaction on, every result goes through the guardrail before it leaves the server.
+  let redactor = config.redaction.map { Redactor(settings: $0) }
+  @Sendable func out(_ handler: @Sendable () async throws -> CallTool.Result) async throws -> CallTool.Result {
+    guard let redactor else { return try await handler() }
+    return await redactor.run(handler)
+  }
 
   let readOnly: Tool.Annotations = .init(readOnlyHint: true, destructiveHint: false, openWorldHint: false)
   let labelSchema: Value = ["oneOf": [["type": "string"], ["type": "integer"]]]
@@ -98,7 +106,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: readOnly),
     arguments: SearchArgs.self
-  ) { args, _ in try await docs.search(args) }
+  ) { args, _ in try await out { try await docs.search(args) } }
 
   _ = await server.addTool(
     Tool(
@@ -110,7 +118,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       inputSchema: ["type": "object", "properties": ["id": ["type": "integer"]], "required": ["id"]],
       annotations: readOnly),
     arguments: IDArgs.self
-  ) { args, _ in try await docs.get(args.id) }
+  ) { args, _ in try await out { try await docs.get(args.id) } }
 
   _ = await server.addTool(
     Tool(
@@ -130,24 +138,27 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: readOnly),
     arguments: ContentArgs.self
-  ) { args, _ in try await docs.content(args) }
+  ) { args, _ in try await out { try await docs.content(args) } }
 
-  _ = await server.addTool(
-    Tool(
-      name: "download_document",
-      description: """
-        Download a document's file as an embedded base64 resource, checked against the SHA-256 \
-        Paperless recorded. original=true (default) is the file as uploaded; false is Paperless's \
-        archived PDF/A when it has one. Files over the server's size limit are refused.
-        """,
-      inputSchema: [
-        "type": "object",
-        "properties": ["id": ["type": "integer"], "original": ["type": "boolean"]],
-        "required": ["id"],
-      ],
-      annotations: readOnly),
-    arguments: DownloadArgs.self
-  ) { args, _ in try await docs.download(args) }
+  // File bytes can't be redacted, so there is no download when results are redacted.
+  if config.redaction == nil {
+    _ = await server.addTool(
+      Tool(
+        name: "download_document",
+        description: """
+          Download a document's file as an embedded base64 resource, checked against the SHA-256 \
+          Paperless recorded. original=true (default) is the file as uploaded; false is Paperless's \
+          archived PDF/A when it has one. Files over the server's size limit are refused.
+          """,
+        inputSchema: [
+          "type": "object",
+          "properties": ["id": ["type": "integer"], "original": ["type": "boolean"]],
+          "required": ["id"],
+        ],
+        annotations: readOnly),
+      arguments: DownloadArgs.self
+    ) { args, _ in try await out { try await docs.download(args) } }
+  }
 
   _ = await server.addTool(
     Tool(
@@ -159,7 +170,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: readOnly),
     arguments: ChecksumArgs.self
-  ) { args, _ in try await docs.byChecksum(args) }
+  ) { args, _ in try await out { try await docs.byChecksum(args) } }
 
   _ = await server.addTool(
     Tool(
@@ -182,7 +193,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: readOnly),
     arguments: CountArgs.self
-  ) { args, _ in try await docs.count(args) }
+  ) { args, _ in try await out { try await docs.count(args) } }
 
   _ = await server.addTool(
     Tool(
@@ -204,7 +215,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: readOnly),
     arguments: KindArgs.self
-  ) { args, _ in try await docs.listLabels(args) }
+  ) { args, _ in try await out { try await docs.listLabels(args) } }
 
   guard !config.readOnly else { return }
 
@@ -234,7 +245,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)),
     arguments: UploadArgs.self
-  ) { args, _ in try await docs.upload(args) }
+  ) { args, _ in try await out { try await docs.upload(args) } }
 
   _ = await server.addTool(
     Tool(
@@ -259,7 +270,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false)),
     arguments: UpdateArgs.self
-  ) { args, _ in try await docs.update(args) }
+  ) { args, _ in try await out { try await docs.update(args) } }
 
   _ = await server.addTool(
     Tool(
@@ -275,7 +286,7 @@ public func registerTools(on server: Server, paperless: Paperless, config: Confi
       ],
       annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false)),
     arguments: CreateLabelArgs.self
-  ) { args, _ in try await docs.createLabel(args) }
+  ) { args, _ in try await out { try await docs.createLabel(args) } }
 }
 
 // MARK: - Arguments

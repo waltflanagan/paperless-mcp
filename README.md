@@ -24,7 +24,8 @@ Tested against Paperless-ngx 3.5.1 (API version 10).
 | `update_document` | Title, date, ASN, correspondent, type, tags (set/add/remove), custom fields. |
 | `create_label` | New tag, correspondent or document type. |
 
-`MCP_READ_ONLY=1` removes the last three. Labels are passed by name or id.
+`MCP_READ_ONLY=1` removes the last three. Labels are passed by name or id. With redaction on
+(below), `download_document` is left out.
 
 ## Configuration
 
@@ -41,6 +42,29 @@ Tested against Paperless-ngx 3.5.1 (API version 10).
 | `MCP_BIND`, `MCP_PORT` | `0.0.0.0`, `8080` | |
 | `MCP_MAX_DOWNLOAD_MB`, `MCP_MAX_UPLOAD_MB` | `25`, `50` | |
 | `MCP_UPLOAD_WAIT_SECONDS` | `120` | After this, `upload_document` returns the task id instead |
+| `REDACT_LITELLM_URL` | | LiteLLM base URL, e.g. `http://litellm:4000`: mask PII in every result (below) |
+| `REDACT_LITELLM_KEY` / `REDACT_LITELLM_KEY_FILE` | | LiteLLM key; required with the URL |
+| `REDACT_GUARDRAIL` | `presidio-pii` | LiteLLM `guardrail_name` to apply |
+
+## Redaction (PII masking)
+
+With `REDACT_LITELLM_URL` set, every tool result's text (search results, metadata, OCR text,
+errors) goes through LiteLLM's `POST /guardrails/apply_guardrail` before it is returned, so a
+Presidio guardrail swaps account, card, ID and phone numbers and emails for placeholders such as
+`<US_BANK_NUMBER_1>`. Which entities are masked is the guardrail's config in LiteLLM. It fails
+closed: if LiteLLM errors or is unreachable, the tool returns an error and none of the text.
+`download_document` is left out, since file bytes can't be masked. Presidio is pattern and NER
+based, so treat it as a filter that will miss some identifiers, not a guarantee.
+
+A key that can only call the guardrail:
+
+```sh
+curl -s https://litellm.example.com/key/generate -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"key_alias":"paperless-mcp-redact","models":["no-default-models"],"allowed_routes":["/guardrails/apply_guardrail"]}'
+```
+
+Test against a live LiteLLM: `REDACT_IT_URL=http://127.0.0.1:4000 REDACT_IT_KEY=sk-… swift test --filter RedactorLive`.
 
 Requests with an `Origin` header (browsers) are always refused. `GET /healthz` is the only
 unauthenticated path; `paperless-mcp healthcheck` calls it (the image's `HEALTHCHECK`).
