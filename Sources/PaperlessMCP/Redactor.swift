@@ -53,7 +53,10 @@ public struct Redactor: Sendable {
     let (data, response) = try await send(request)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     // Never echo the body: a guardrail error can quote the text it was given.
-    guard status == 200 else { throw Failure(description: "guardrail answered HTTP \(status)") }
+    guard status == 200 else {
+      let hint = [401: ": check the LiteLLM key", 403: ": check the LiteLLM key", 404: ": no such guardrail or endpoint"][status] ?? ""
+      throw Failure(description: "guardrail answered HTTP \(status)\(hint)")
+    }
     struct Answer: Decodable { let response_text: String }
     guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
       throw Failure(description: "guardrail answer has no response_text")
@@ -74,7 +77,10 @@ public struct Redactor: Sendable {
       return CallTool.Result(content: content, isError: result.isError)
     } catch {
       log("redaction failed: \(error)")
-      return .error("This server masks personal data in every result, and the masking service failed, so the result was withheld. Try again later.")
+      // The reason never carries the text: Failure is our own message, anything else is a transport error.
+      let reason = (error as? Failure)?.description ?? "LiteLLM unreachable at \(settings.url.absoluteString)"
+      return .error(
+        "This server masks personal data in every result, and the masking service failed (\(reason)), so the result was withheld.")
     }
   }
 
