@@ -22,13 +22,16 @@ public struct Config: Sendable {
   public var maxUploadBytes: Int
   /// How long `upload_document` waits for Paperless to consume a file.
   public var uploadWait: Duration
+  /// Mask PII in every result through a LiteLLM guardrail. Nil: results are returned as is.
+  public var redaction: RedactionSettings?
 
   public static let minimumTokenLength = 32
 
   public init(
     paperlessURL: URL, paperlessToken: String, mcpToken: String?, access: AccessSettings? = nil, bindAddress: String = "0.0.0.0", port: Int = 8080,
     allowedHosts: [String] = [], readOnly: Bool = false, maxDownloadBytes: Int = 25 << 20,
-    maxUploadBytes: Int = 50 << 20, uploadWait: Duration = .seconds(120)
+    maxUploadBytes: Int = 50 << 20, uploadWait: Duration = .seconds(120),
+    redaction: RedactionSettings? = nil
   ) {
     self.paperlessURL = paperlessURL
     self.paperlessToken = paperlessToken
@@ -41,6 +44,7 @@ public struct Config: Sendable {
     self.maxDownloadBytes = maxDownloadBytes
     self.maxUploadBytes = maxUploadBytes
     self.uploadWait = uploadWait
+    self.redaction = redaction
   }
 
   public struct Problem: Error, CustomStringConvertible {
@@ -87,7 +91,22 @@ public struct Config: Sendable {
       port: try int("MCP_PORT", 8080), allowedHosts: hosts, readOnly: readOnly,
       maxDownloadBytes: try int("MCP_MAX_DOWNLOAD_MB", 25) << 20,
       maxUploadBytes: try int("MCP_MAX_UPLOAD_MB", 50) << 20,
-      uploadWait: .seconds(try int("MCP_UPLOAD_WAIT_SECONDS", 120)))
+      uploadWait: .seconds(try int("MCP_UPLOAD_WAIT_SECONDS", 120)),
+      redaction: try redactionSettings(env, key: try secret("REDACT_LITELLM_KEY")))
+  }
+
+  /// `REDACT_LITELLM_URL` (e.g. `http://litellm:4000`), `REDACT_LITELLM_KEY` / `_FILE`,
+  /// optional `REDACT_GUARDRAIL` (default `presidio-pii`).
+  static func redactionSettings(_ env: [String: String], key: String?) throws -> RedactionSettings? {
+    let raw = env["REDACT_LITELLM_URL"].map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+    let key = key.flatMap { $0.isEmpty ? nil : $0 }
+    guard !raw.isEmpty || key != nil else { return nil }
+    guard let url = URL(string: raw), let scheme = url.scheme, ["http", "https"].contains(scheme), url.host() != nil else {
+      throw Problem(description: "REDACT_LITELLM_URL must be an http(s) URL, e.g. http://litellm:4000")
+    }
+    guard let key else { throw Problem(description: "set REDACT_LITELLM_KEY or REDACT_LITELLM_KEY_FILE") }
+    let guardrail = env["REDACT_GUARDRAIL"].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+    return RedactionSettings(url: url, key: key, guardrail: guardrail ?? "presidio-pii")
   }
 
   /// `CF_ACCESS_TEAM_DOMAIN` (`myteam.cloudflareaccess.com`), `CF_ACCESS_AUD` (the app's AUD tag),
